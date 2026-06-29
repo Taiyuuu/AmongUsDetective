@@ -1,0 +1,1979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Among Us Detective</title>
+<style>
+  :root {
+    --bg: #0a0c10;
+    --panel: #12161e;
+    --panel2: #1a2030;
+    --border: #2a3550;
+    --accent: #c0392b;
+    --accent2: #e74c3c;
+    --text: #dde4f0;
+    --text2: #8899b8;
+    --green: #27ae60;
+    --yellow: #f39c12;
+    --red: #e74c3c;
+    --btn-h: 44px;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; overflow: hidden; width: 100vw; height: 100vh; user-select: none; }
+
+  /* ═══════════════ MAP AREA ═══════════════ */
+  #map-container {
+    position: fixed; inset: 0;
+    overflow: hidden; cursor: grab;
+    background: #070910;
+  }
+  #map-container.grabbing { cursor: grabbing; }
+  #map-wrapper {
+    position: absolute;
+    transform-origin: 0 0;
+  }
+  #map-img {
+    display: block;
+    width: 1400px; height: 700px;
+    image-rendering: crisp-edges;
+    background: #0e1520;
+  }
+  #player-layer {
+    position: absolute; inset: 0;
+    pointer-events: none;
+  }
+
+  /* ═══════════════ PLAYER TOKEN ═══════════════ */
+  .player-token {
+    position: absolute;
+    width: auto; height: auto;
+    min-width: 48px;
+    cursor: pointer;
+    pointer-events: all;
+    transform: translate(-50%, -50%);
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    z-index: 10;
+    will-change: transform;
+    padding-bottom: 4px;
+  }
+  .player-token img {
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.15);
+    transition: border-color 0.2s;
+    background: #1a2030;
+  }
+  .player-token:hover img { border-color: rgba(255,255,255,0.5); }
+  .player-token .token-label {
+    font-size: 9px; font-weight: 700;
+    color: #fff; text-shadow: 0 0 4px #000, 0 0 8px #000;
+    white-space: nowrap; max-width: 70px;
+    overflow: hidden; text-overflow: ellipsis;
+    text-align: center; line-height: 1.2;
+  }
+  .player-token .token-tag {
+    font-size: 8px; background: rgba(0,0,0,0.7);
+    border-radius: 3px; padding: 0 3px;
+    color: #ffd; max-width: 70px;
+    overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; text-align: center;
+  }
+  .player-token.dead img { opacity: 0.35; filter: grayscale(1); }
+  .player-token.imposter img { border-color: #e74c3c; box-shadow: 0 0 8px #e74c3c; }
+  .player-token.sus img { border-color: #f39c12; }
+  .player-token.cleared img { border-color: #27ae60; }
+  .player-token.myself img {
+    border-color: #fff !important;
+    box-shadow: 0 0 0 2px #fff, 0 0 12px 2px rgba(255,255,255,0.6) !important;
+  }
+  .player-token.myself .token-label::before {
+    content: '★ ';
+    color: #ffe066;
+  }
+
+  /* Table border drawing overlay */
+  #draw-overlay {
+    position: absolute; inset: 0;
+    pointer-events: none; z-index: 50;
+  }
+  #draw-overlay.active { pointer-events: all; cursor: crosshair; }
+
+  /* ═══════════════ EDGE BUTTONS ═══════════════ */
+  #edge-buttons {
+    position: fixed; right: 16px; top: 50%;
+    transform: translateY(-50%);
+    display: flex; flex-direction: column; gap: 10px;
+    z-index: 200;
+  }
+  .edge-btn {
+    width: 52px; height: 52px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; color: var(--text);
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font-size: 20px; transition: all 0.15s;
+    position: relative;
+  }
+  .edge-btn:hover { background: var(--panel2); border-color: var(--accent); color: var(--accent2); }
+  .edge-btn.active { background: var(--accent); border-color: var(--accent2); color: #fff; }
+  .edge-btn .tooltip {
+    position: absolute; right: 60px; top: 50%;
+    transform: translateY(-50%);
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 10px;
+    font-size: 12px; white-space: nowrap;
+    pointer-events: none; opacity: 0; transition: opacity 0.15s;
+  }
+  .edge-btn:hover .tooltip { opacity: 1; }
+
+  /* ═══════════════ MEETING MODE ═══════════════ */
+  #meeting-overlay {
+    position: fixed; inset: 0;
+    background: #07090eee;
+    z-index: 500; display: none;
+    flex-direction: column; align-items: center;
+    padding: 20px;
+  }
+  #meeting-overlay.active { display: flex; }
+  #meeting-header {
+    display: flex; align-items: center; gap: 16px;
+    margin-bottom: 20px;
+  }
+  #meeting-header h2 { font-size: 22px; color: var(--accent2); letter-spacing: 2px; text-transform: uppercase; }
+  #meeting-tags-area {
+    display: flex; flex-wrap: wrap; gap: 12px;
+    justify-content: center; max-width: 900px;
+    overflow-y: auto; flex: 1;
+  }
+  .meeting-tag {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 16px;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    cursor: pointer; transition: border-color 0.15s;
+    width: 120px;
+  }
+  .meeting-tag:hover { border-color: var(--accent); }
+  .meeting-tag img { width: 44px; height: 44px; border-radius: 50%; }
+  .meeting-tag .mt-name { font-size: 13px; font-weight: 700; }
+  .meeting-tag .mt-color { font-size: 10px; color: var(--text2); }
+  .meeting-tag .mt-cat { font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+  .meeting-tag .mt-ctag { font-size: 10px; color: #ffd; background: rgba(0,0,0,0.4); border-radius: 3px; padding: 1px 5px; }
+  #end-meeting-btn {
+    margin-top: 16px;
+    padding: 10px 32px; background: var(--accent);
+    border: none; border-radius: 8px; color: #fff;
+    font-size: 15px; font-weight: 700; cursor: pointer;
+    letter-spacing: 1px;
+  }
+  #end-meeting-btn:hover { background: var(--accent2); }
+
+  /* ═══════════════ SIDEBAR ═══════════════ */
+  #sidebar {
+    position: fixed; left: -340px; top: 0; bottom: 0;
+    width: 340px; background: var(--panel);
+    border-right: 1px solid var(--border);
+    z-index: 300; transition: left 0.25s;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  #sidebar.open { left: 0; }
+  #sidebar-header {
+    padding: 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  #sidebar-header h3 { font-size: 15px; font-weight: 700; letter-spacing: 1px; color: var(--text2); text-transform: uppercase; }
+  .close-btn {
+    background: none; border: none; color: var(--text2);
+    font-size: 20px; cursor: pointer; padding: 4px;
+  }
+  .close-btn:hover { color: var(--text); }
+  #sidebar-body { overflow-y: auto; flex: 1; padding: 10px 0; }
+  .category-section { margin-bottom: 4px; }
+  .category-header {
+    padding: 6px 16px; font-size: 10px; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 1.5px;
+    display: flex; align-items: center; gap: 8px;
+    cursor: pointer;
+  }
+  .category-header .cat-count {
+    margin-left: auto; background: var(--panel2);
+    border-radius: 10px; padding: 1px 7px; font-size: 10px;
+  }
+  .category-players { padding: 0 10px 6px; }
+  .player-tag {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: 8px;
+    cursor: pointer; margin-bottom: 4px;
+    border: 1px solid transparent;
+    transition: all 0.12s;
+    background: var(--panel2);
+  }
+  .player-tag:hover { border-color: var(--border); }
+  .player-tag.unused { opacity: 0.4; }
+  .player-tag img { width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; }
+  .player-tag .tag-info { flex: 1; min-width: 0; }
+  .player-tag .tag-name-input {
+    background: none; border: none; color: var(--text);
+    font-size: 13px; font-weight: 600; width: 100%;
+    outline: none; cursor: pointer;
+  }
+  .player-tag .tag-name-input:focus { cursor: text; border-bottom: 1px solid var(--accent); }
+  .player-tag .tag-color { font-size: 10px; color: var(--text2); }
+  .player-tag .tag-ctag { font-size: 10px; color: #ffd; }
+  .player-tag .tag-drag { color: var(--text2); font-size: 14px; cursor: grab; }
+
+  /* ═══════════════ POPUPS ═══════════════ */
+  .popup-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 600; display: flex; align-items: center; justify-content: center;
+  }
+  .popup-overlay.hidden { display: none; }
+  .popup {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 24px;
+    min-width: 340px; max-width: 600px; width: 90vw;
+    max-height: 85vh; overflow-y: auto;
+    position: relative;
+  }
+  .popup h3 {
+    font-size: 16px; font-weight: 800; letter-spacing: 1px;
+    text-transform: uppercase; margin-bottom: 18px;
+    color: var(--accent2); display: flex; align-items: center; gap: 10px;
+  }
+  .popup .pop-close {
+    position: absolute; top: 16px; right: 16px;
+    background: none; border: none; color: var(--text2);
+    font-size: 20px; cursor: pointer;
+  }
+  .popup .pop-close:hover { color: var(--text); }
+
+  /* Form elements */
+  .form-row {
+    margin-bottom: 14px;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .form-row label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text2); }
+  .form-row input, .form-row select, .form-row textarea {
+    background: var(--panel2); border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text);
+    padding: 8px 12px; font-size: 13px;
+    outline: none; transition: border-color 0.15s;
+    width: 100%;
+  }
+  .form-row input:focus, .form-row select:focus, .form-row textarea:focus { border-color: var(--accent); }
+  .form-row textarea { resize: vertical; min-height: 60px; }
+  .form-row select option { background: var(--panel); }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .form-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+  .btn-row { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+  .btn {
+    padding: 9px 20px; border-radius: 8px; border: none;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    letter-spacing: 0.5px; transition: all 0.15s;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-secondary { background: var(--panel2); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { border-color: var(--accent); }
+  .btn-danger { background: #7d2020; color: #fdd; }
+  .btn-danger:hover { background: var(--accent); }
+  .btn-success { background: #1a5c35; color: #aef; }
+  .btn-success:hover { background: #27ae60; color: #fff; }
+
+  /* Event logger buttons */
+  .event-grid {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px; margin-bottom: 16px;
+  }
+  .event-btn {
+    background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 8px;
+    color: var(--text); cursor: pointer; font-size: 12px;
+    font-weight: 600; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    transition: all 0.15s;
+  }
+  .event-btn:hover { border-color: var(--accent); color: var(--accent2); }
+  .event-btn .ev-icon { font-size: 20px; }
+
+  /* Event log */
+  #event-log-list {
+    border: 1px solid var(--border); border-radius: 8px;
+    max-height: 200px; overflow-y: auto;
+    background: var(--panel2);
+  }
+  .log-entry {
+    padding: 7px 12px; border-bottom: 1px solid var(--border);
+    font-size: 12px; display: flex; align-items: flex-start; gap: 8px;
+  }
+  .log-entry:last-child { border-bottom: none; }
+  .log-entry .log-time { color: var(--text2); white-space: nowrap; font-size: 11px; }
+  .log-entry .log-icon { font-size: 14px; flex-shrink: 0; }
+  .log-entry .log-text { flex: 1; line-height: 1.4; }
+
+  /* Category colors */
+  .cat-default { color: #8899b8; }
+  .cat-hard_cleared { color: #27ae60; }
+  .cat-likely_cleared { color: #5dade2; }
+  .cat-slightly_sus { color: #e8d44d; }
+  .cat-sus { color: #f39c12; }
+  .cat-likely_imposter { color: #e74c3c; }
+  .cat-dead { color: #666; }
+  .cat-left { color: #888; }
+  .cat-unused { color: #555; }
+
+  .cat-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+  }
+  .cat-badge.cat-default { background: #8899b822; }
+  .cat-badge.cat-hard_cleared { background: #27ae6022; }
+  .cat-badge.cat-likely_cleared { background: #5dade222; }
+  .cat-badge.cat-slightly_sus { background: #e8d44d22; }
+  .cat-badge.cat-sus { background: #f39c1222; }
+  .cat-badge.cat-likely_imposter { background: #e74c3c22; }
+  .cat-badge.cat-dead { background: #66666622; }
+  .cat-badge.cat-left { background: #88888822; }
+  .cat-badge.cat-unused { background: #55555522; }
+
+  /* Context menu */
+  #ctx-menu {
+    position: fixed; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 6px 0; z-index: 900; min-width: 180px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    display: none;
+  }
+  #ctx-menu.open { display: block; }
+  .ctx-item {
+    padding: 9px 18px; font-size: 13px; cursor: pointer;
+    display: flex; align-items: center; gap: 10px;
+    transition: background 0.1s;
+  }
+  .ctx-item:hover { background: var(--panel2); }
+  .ctx-item.danger { color: var(--accent2); }
+  .ctx-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+  /* Detail popup */
+  #detail-popup .dp-header {
+    display: flex; align-items: center; gap: 16px; margin-bottom: 18px;
+  }
+  #detail-popup .dp-img { width: 56px; height: 56px; border-radius: 50%; }
+  #detail-popup .dp-title { flex: 1; }
+  #detail-popup .dp-colorname { font-size: 13px; color: var(--text2); }
+  .round-notes { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; }
+  .round-note-section { margin-bottom: 10px; }
+  .round-note-section h5 { font-size: 11px; color: var(--text2); margin-bottom: 4px; text-transform: uppercase; }
+  .round-note-section p { font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
+
+  /* Game settings sections */
+  .settings-section {
+    margin-bottom: 20px;
+    border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+  }
+  .settings-section-header {
+    padding: 10px 16px; background: var(--panel2);
+    font-size: 11px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 1px; color: var(--text2);
+    display: flex; align-items: center; gap: 8px; cursor: pointer;
+  }
+  .settings-section-body { padding: 14px 16px; }
+
+  /* Toggle */
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 0; font-size: 13px;
+  }
+  .toggle {
+    width: 40px; height: 22px; border-radius: 11px;
+    background: var(--border); position: relative; cursor: pointer;
+    transition: background 0.2s; flex-shrink: 0;
+  }
+  .toggle.on { background: var(--accent); }
+  .toggle::after {
+    content: ''; position: absolute; top: 3px; left: 3px;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; transition: left 0.2s;
+  }
+  .toggle.on::after { left: 21px; }
+
+  /* Noisemaker mini map */
+  #noisemaker-map {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px;
+    z-index: 800; display: none;
+    flex-direction: column; align-items: center; gap: 12px;
+  }
+  #noisemaker-map.open { display: flex; }
+  #noisemaker-map h4 { font-size: 14px; color: var(--accent2); font-weight: 800; }
+  #nm-canvas { border-radius: 8px; cursor: crosshair; display: block; }
+
+  /* Drawing tools bar */
+  #draw-tools {
+    position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--accent);
+    border-radius: 10px; padding: 10px 16px;
+    display: none; align-items: center; gap: 12px;
+    z-index: 400; font-size: 13px;
+  }
+  #draw-tools.active { display: flex; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text2); }
+
+  /* Map detail toggle indicator */
+  #map-mode-badge {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: rgba(10,12,16,0.85); border: 1px solid var(--border);
+    border-radius: 20px; padding: 5px 14px;
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 1px; color: var(--text2);
+    pointer-events: none; z-index: 200;
+  }
+
+  /* Player color swatches for selects */
+  .color-option { display: flex; align-items: center; gap: 8px; }
+
+  /* Checkbox */
+  input[type=checkbox] { accent-color: var(--accent); }
+  input[type=range] { accent-color: var(--accent); width: 100%; }
+
+  /* Player color in token based on data */
+  .token-cat-ring {
+    position: absolute; inset: -3px; border-radius: 50%;
+    border: 2px solid transparent;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<!-- MAP -->
+<div id="map-container">
+  <div id="map-wrapper">
+    <img id="map-img" src="assets/Skeld/1.png" alt="The Skeld" draggable="false"
+         onerror="this.style.background='#0e1b30';this.style.border='1px solid #1a3060'">
+    <div id="player-layer"></div>
+    <canvas id="draw-overlay-canvas" style="position:absolute;inset:0;pointer-events:none;z-index:50"></canvas>
+  </div>
+</div>
+
+<div id="map-mode-badge">🗺 Blank Map</div>
+
+<!-- EDGE BUTTONS -->
+<div id="edge-buttons">
+  <button class="edge-btn" id="btn-map-toggle" onclick="toggleMap()" title="">
+    <span>🗺</span>
+    <span class="tooltip">Map Detail</span>
+  </button>
+  <button class="edge-btn" id="btn-tracker" onclick="toggleSidebar()" title="">
+    <span>👥</span>
+    <span class="tooltip">Player Tracker</span>
+  </button>
+  <button class="edge-btn" id="btn-events" onclick="openEventLogger()" title="">
+    <span>📋</span>
+    <span class="tooltip">Event Logger</span>
+  </button>
+  <button class="edge-btn" id="btn-settings" onclick="openGameSettings()" title="">
+    <span>⚙️</span>
+    <span class="tooltip">Game Settings</span>
+  </button>
+  <button class="edge-btn" id="btn-draw" onclick="toggleDrawMode()" title="">
+    <span>✏️</span>
+    <span class="tooltip">Dev: Draw Table</span>
+  </button>
+</div>
+
+<!-- DRAW TOOLS BAR -->
+<div id="draw-tools">
+  <span>✏️ Drawing table border</span>
+  <button class="btn btn-secondary" onclick="clearDrawing()">Clear</button>
+  <button class="btn btn-primary" onclick="downloadDrawData()">⬇ Export Layout</button>
+  <button class="btn btn-danger" onclick="toggleDrawMode()">Done</button>
+</div>
+
+<!-- SIDEBAR: PLAYER TRACKER -->
+<div id="sidebar">
+  <div id="sidebar-header">
+    <h3>👥 Player Tracker</h3>
+    <button class="close-btn" onclick="toggleSidebar()">✕</button>
+  </div>
+  <div id="sidebar-body"></div>
+</div>
+
+<!-- MEETING OVERLAY -->
+<div id="meeting-overlay">
+  <div id="meeting-header">
+    <span style="font-size:30px">🚨</span>
+    <h2 id="meeting-title">Emergency Meeting</h2>
+  </div>
+  <div id="meeting-tags-area"></div>
+  <button id="end-meeting-btn" onclick="endMeeting()">End Meeting</button>
+</div>
+
+<!-- CONTEXT MENU -->
+<div id="ctx-menu">
+  <div class="ctx-item" id="ctx-move-token">📍 Token on Map</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" id="ctx-view-detail">🔍 View Details</div>
+  <div class="ctx-item" id="ctx-set-cat">📂 Change Category ▸</div>
+  <div class="ctx-sep"></div>
+  <div id="ctx-cat-sub" style="display:none; padding: 0 8px 8px; max-height:200px; overflow-y:auto;"></div>
+  <div class="ctx-item danger" id="ctx-remove-token">🗑 Remove from Map</div>
+</div>
+
+<!-- EVENT LOGGER POPUP -->
+<div class="popup-overlay hidden" id="event-popup-overlay">
+  <div class="popup" style="max-width:520px">
+    <button class="pop-close" onclick="closePopup('event-popup-overlay')">✕</button>
+    <h3>📋 Event Logger</h3>
+    <div class="event-grid">
+      <button class="event-btn" onclick="triggerEvent('new_game')"><span class="ev-icon">🎮</span>New Game</button>
+      <button class="event-btn" onclick="triggerEvent('report')"><span class="ev-icon">🚨</span>Report / Button</button>
+      <button class="event-btn" onclick="triggerEvent('kill')"><span class="ev-icon">🗡</span>Kill</button>
+      <button class="event-btn" onclick="triggerEvent('vent')"><span class="ev-icon">🕳</span>Vent Seen</button>
+      <button class="event-btn" onclick="triggerEvent('vitals_death')"><span class="ev-icon">💀</span>Vitals Death</button>
+      <button class="event-btn" onclick="triggerEvent('lights')"><span class="ev-icon">💡</span>Lights Out</button>
+      <button class="event-btn" onclick="triggerEvent('comms')"><span class="ev-icon">📡</span>Comms Sab.</button>
+      <button class="event-btn" onclick="triggerEvent('reactor')"><span class="ev-icon">☢️</span>Reactor</button>
+      <button class="event-btn" onclick="triggerEvent('o2')"><span class="ev-icon">😤</span>O2 Sab.</button>
+      <button class="event-btn" onclick="triggerEvent('door')"><span class="ev-icon">🚪</span>Door Closed</button>
+      <button class="event-btn" onclick="triggerEvent('noisemaker')"><span class="ev-icon">🔔</span>Noisemaker</button>
+      <button class="event-btn" onclick="triggerEvent('custom')"><span class="ev-icon">📝</span>Custom Event</button>
+    </div>
+    <div style="margin-bottom:10px; font-size:12px; color:var(--text2); font-weight:700; text-transform:uppercase; letter-spacing:1px;">Recent Events</div>
+    <div id="event-log-list"><div style="padding:12px;color:var(--text2);font-size:12px;text-align:center">No events yet</div></div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn btn-danger" onclick="clearEvents()">Clear Log</button>
+    </div>
+  </div>
+</div>
+
+<!-- SUB-POPUPS for events -->
+<div class="popup-overlay hidden" id="sub-popup-overlay">
+  <div class="popup" id="sub-popup-content" style="max-width:460px">
+    <button class="pop-close" onclick="closePopup('sub-popup-overlay')">✕</button>
+    <div id="sub-popup-inner"></div>
+  </div>
+</div>
+
+<!-- DETAIL POPUP -->
+<div class="popup-overlay hidden" id="detail-popup-overlay">
+  <div class="popup" id="detail-popup" style="max-width:480px">
+    <button class="pop-close" onclick="closePopup('detail-popup-overlay')">✕</button>
+    <h3>🔍 Player Details</h3>
+    <div class="dp-header">
+      <img class="dp-img" id="dp-img" src="" alt="">
+      <div class="dp-title">
+        <div id="dp-name" style="font-size:18px;font-weight:800"></div>
+        <div class="dp-colorname" id="dp-color"></div>
+        <div id="dp-cat-badge" style="margin-top:6px"></div>
+      </div>
+    </div>
+    <div class="form-row">
+      <label>Custom Tag (shown on map & meeting)</label>
+      <input type="text" id="dp-ctag" placeholder="e.g. Sus in elec" maxlength="30" oninput="saveDetailEdit()">
+    </div>
+    <div class="form-row">
+      <label>Category</label>
+      <select id="dp-cat-select" onchange="saveDetailEdit()"></select>
+    </div>
+    <div class="form-row">
+      <label>Notes</label>
+      <textarea id="dp-notes" placeholder="Round observations, alibis, evidence..." oninput="saveDetailEdit()" style="min-height:80px"></textarea>
+    </div>
+    <div class="round-notes" id="dp-round-notes"></div>
+  </div>
+</div>
+
+<!-- GAME SETTINGS POPUP -->
+<div class="popup-overlay hidden" id="settings-popup-overlay">
+  <div class="popup" style="max-width:640px">
+    <button class="pop-close" onclick="closePopup('settings-popup-overlay')">✕</button>
+    <h3>⚙️ Game Settings</h3>
+    <div id="settings-body"></div>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+      <button class="btn btn-secondary" onclick="closePopup('settings-popup-overlay')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- NOISEMAKER MAP POPUP -->
+<div id="noisemaker-map">
+  <h4>🔔 Mark Noisemaker Location</h4>
+  <canvas id="nm-canvas" width="560" height="280"></canvas>
+  <div style="font-size:11px;color:var(--text2)">Click on the map to mark the noisemaker's approximate location</div>
+  <div class="btn-row">
+    <button class="btn btn-primary" onclick="confirmNoisemaker()">Confirm</button>
+    <button class="btn btn-secondary" onclick="cancelNoisemaker()">Cancel</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  CONSTANTS
+// ═══════════════════════════════════════════════════════
+const COLORS = ['Red','Blue','Green','Pink','Orange','Yellow','Black','White','Purple','Brown','Cyan','Lime','Maroon','Rose','Banana','Coral','Gray'];
+
+const CATEGORIES = [
+  { id: 'default',         label: '🔵 Default',           cls: 'cat-default' },
+  { id: 'hard_cleared',    label: '✅ Hard Cleared',       cls: 'cat-hard_cleared' },
+  { id: 'likely_cleared',  label: '💙 Likely Cleared',    cls: 'cat-likely_cleared' },
+  { id: 'slightly_sus',    label: '🟡 Slightly Sus',      cls: 'cat-slightly_sus' },
+  { id: 'sus',             label: '🟠 Sus',               cls: 'cat-sus' },
+  { id: 'likely_imposter', label: '🔴 Likely Imposter',   cls: 'cat-likely_imposter' },
+  { id: 'dead',            label: '💀 Dead',              cls: 'cat-dead' },
+  { id: 'left',            label: '🚪 Left',              cls: 'cat-left' },
+  { id: 'unused',          label: '⬛ Unused Color',      cls: 'cat-unused' },
+];
+
+const CAT_MAP = {};
+CATEGORIES.forEach(c => CAT_MAP[c.id] = c);
+
+const ROOMS = ['Cafeteria','Weapons','Navigation','O2','Shields','Communications','Storage','Admin','Electrical','Lower Engine','Upper Engine','Security','Reactor','MedBay'];
+
+// ═══════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════
+let state = {
+  players: {},       // color => { name, category, customTag, notes, roundNotes: [] }
+  tokens: {},        // color => { x, y }  (map-relative coords)
+  events: [],        // log entries
+  settings: {},
+  mapDetailed: false,
+  meetingActive: false,
+  drawMode: false,
+  drawPoints: [],
+};
+
+// Initialize players
+COLORS.forEach(c => {
+  state.players[c] = {
+    name: c,
+    category: 'default',
+    customTag: '',
+    notes: '',
+    roundNotes: [],  // [{round, meeting, text}]
+  };
+});
+
+// Default token positions (around a table area)
+const DEFAULT_POSITIONS = {
+  Red:    {x:680,y:220}, Blue:   {x:720,y:220}, Green:  {x:760,y:220},
+  Pink:   {x:680,y:280}, Orange: {x:720,y:280}, Yellow: {x:760,y:280},
+  Black:  {x:680,y:340}, White:  {x:720,y:340}, Purple: {x:760,y:340},
+  Brown:  {x:680,y:400}, Cyan:   {x:720,y:400}, Lime:   {x:760,y:400},
+  Maroon: {x:680,y:460}, Rose:   {x:720,y:460}, Banana: {x:760,y:460},
+  Coral:  {x:680,y:520}, Gray:   {x:720,y:520},
+};
+
+let gameRound = 0;
+let gameMeeting = 0;
+let loadedLayout = null; // populated from assets/skeld-layout.json if found
+
+// ═══════════════════════════════════════════════════════
+//  LOAD / SAVE
+// ═══════════════════════════════════════════════════════
+function loadState() {
+  try {
+    const s = localStorage.getItem('au-detective-state');
+    if (s) {
+      const parsed = JSON.parse(s);
+      Object.assign(state, parsed);
+      // Ensure all colors exist
+      COLORS.forEach(c => {
+        if (!state.players[c]) state.players[c] = { name: c, category: 'default', customTag: '', notes: '', roundNotes: [] };
+        if (!state.players[c].roundNotes) state.players[c].roundNotes = [];
+      });
+    }
+  } catch(e) {}
+}
+
+function saveState() {
+  localStorage.setItem('au-detective-state', JSON.stringify(state));
+}
+
+// ═══════════════════════════════════════════════════════
+//  MAP PAN / ZOOM
+// ═══════════════════════════════════════════════════════
+const mapContainer = document.getElementById('map-container');
+const mapWrapper = document.getElementById('map-wrapper');
+
+let mapX = 0, mapY = 0, mapScale = 1;
+let isPanning = false, panStartX = 0, panStartY = 0, panOriginX = 0, panOriginY = 0;
+
+function applyTransform() {
+  mapWrapper.style.transform = `translate(${mapX}px, ${mapY}px) scale(${mapScale})`;
+}
+
+mapContainer.addEventListener('mousedown', (e) => {
+  if (e.button === 1 || e.button === 0) {
+    if (e.target.classList.contains('player-token') || e.target.closest('.player-token')) return;
+    isPanning = true;
+    panStartX = e.clientX; panStartY = e.clientY;
+    panOriginX = mapX; panOriginY = mapY;
+    mapContainer.classList.add('grabbing');
+    e.preventDefault();
+  }
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (isPanning) {
+    mapX = panOriginX + (e.clientX - panStartX);
+    mapY = panOriginY + (e.clientY - panStartY);
+    applyTransform();
+  }
+});
+
+document.addEventListener('mouseup', () => {
+  isPanning = false;
+  mapContainer.classList.remove('grabbing');
+});
+
+mapContainer.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const rect = mapContainer.getBoundingClientRect();
+  const cx = e.clientX - rect.left;
+  const cy = e.clientY - rect.top;
+  const factor = e.deltaY < 0 ? 1.1 : 0.9;
+  const newScale = Math.min(4, Math.max(0.3, mapScale * factor));
+  mapX = cx - (cx - mapX) * (newScale / mapScale);
+  mapY = cy - (cy - mapY) * (newScale / mapScale);
+  mapScale = newScale;
+  applyTransform();
+}, {passive: false});
+
+// Center map on load
+function centerMap() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  mapX = (vw - 1400) / 2;
+  mapY = (vh - 700) / 2;
+  mapScale = Math.min(vw / 1400, vh / 700) * 0.9;
+  mapX = (vw - 1400 * mapScale) / 2;
+  mapY = (vh - 700 * mapScale) / 2;
+  applyTransform();
+}
+
+// ═══════════════════════════════════════════════════════
+//  MAP TOGGLE
+// ═══════════════════════════════════════════════════════
+function toggleMap() {
+  state.mapDetailed = !state.mapDetailed;
+  document.getElementById('map-img').src = state.mapDetailed ? 'assets/Skeld/2.png' : 'assets/Skeld/1.png';
+  document.getElementById('map-mode-badge').textContent = state.mapDetailed ? '🗺 Detailed Map' : '🗺 Blank Map';
+  document.getElementById('btn-map-toggle').classList.toggle('active', state.mapDetailed);
+  saveState();
+}
+
+// ═══════════════════════════════════════════════════════
+//  PLAYER TOKENS
+// ═══════════════════════════════════════════════════════
+const playerLayer = document.getElementById('player-layer');
+
+function getImgSrc(color) {
+  return `assets/Player_icons/${color}.png`;
+}
+
+function getCatClass(cat) {
+  if (cat === 'dead' || cat === 'left') return 'dead';
+  if (cat === 'likely_imposter') return 'imposter';
+  if (cat === 'sus' || cat === 'slightly_sus') return 'sus';
+  if (cat === 'hard_cleared' || cat === 'likely_cleared') return 'cleared';
+  return '';
+}
+
+function getTokenClasses(color, cat) {
+  const classes = ['player-token'];
+  const catCls = getCatClass(cat);
+  if (catCls) classes.push(catCls);
+  if (state.settings && state.settings.myColor === color) classes.push('myself');
+  return classes.join(' ');
+}
+
+function renderTokens() {
+  playerLayer.innerHTML = '';
+  Object.entries(state.tokens).forEach(([color, pos]) => {
+    createTokenEl(color, pos.x, pos.y);
+  });
+}
+
+let dragToken = null, dragOffX = 0, dragOffY = 0;
+
+function createTokenEl(color, x, y) {
+  const p = state.players[color];
+  const div = document.createElement('div');
+  div.className = getTokenClasses(color, p.category);
+  div.dataset.color = color;
+  div.style.left = x + 'px';
+  div.style.top = y + 'px';
+
+  const img = document.createElement('img');
+  img.src = getImgSrc(color);
+  img.alt = color;
+  img.onerror = function() { this.style.background='#2a3550'; this.style.border='2px solid #3a4560'; };
+  div.appendChild(img);
+
+  const label = document.createElement('div');
+  label.className = 'token-label';
+  label.textContent = p.name !== color ? p.name : color;
+  div.appendChild(label);
+
+  if (p.customTag) {
+    const tag = document.createElement('div');
+    tag.className = 'token-tag';
+    tag.textContent = p.customTag;
+    div.appendChild(tag);
+  }
+
+  // Drag — attach to the whole token div, use setPointerCapture for reliability
+  let isDragging = false, hasMoved = false;
+  let startX, startY, startMapX, startMapY;
+
+  div.addEventListener('pointerdown', (e) => {
+    if (e.button === 2) return;
+    e.stopPropagation();
+    e.preventDefault();
+    div.setPointerCapture(e.pointerId);
+    isDragging = true; hasMoved = false;
+    startX = e.clientX; startY = e.clientY;
+    startMapX = parseFloat(div.style.left);
+    startMapY = parseFloat(div.style.top);
+  });
+
+  div.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    e.stopPropagation();
+    const dx = (e.clientX - startX) / mapScale;
+    const dy = (e.clientY - startY) / mapScale;
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) hasMoved = true;
+    if (hasMoved) {
+      const nx = startMapX + dx;
+      const ny = startMapY + dy;
+      div.style.left = nx + 'px';
+      div.style.top = ny + 'px';
+      state.tokens[color] = {x: nx, y: ny};
+    }
+  });
+
+  div.addEventListener('pointerup', (e) => {
+    if (!isDragging) return;
+    isDragging = false;
+    div.releasePointerCapture(e.pointerId);
+    saveState();
+  });
+
+  // Right-click context menu
+  div.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    showCtxMenu(e.clientX, e.clientY, color, 'token');
+  });
+
+  playerLayer.appendChild(div);
+}
+
+function addTokenToMap(color) {
+  if (state.tokens[color]) return;
+  const def = DEFAULT_POSITIONS[color] || {x: 700, y: 350};
+  state.tokens[color] = {x: def.x, y: def.y};
+  createTokenEl(color, def.x, def.y);
+  saveState();
+  renderSidebar();
+}
+
+function removeTokenFromMap(color) {
+  delete state.tokens[color];
+  const el = playerLayer.querySelector(`[data-color="${color}"]`);
+  if (el) el.remove();
+  saveState();
+  renderSidebar();
+}
+
+function refreshToken(color) {
+  const el = playerLayer.querySelector(`[data-color="${color}"]`);
+  if (!el) return;
+  const p = state.players[color];
+  el.className = getTokenClasses(color, p.category);
+  const label = el.querySelector('.token-label');
+  if (label) label.textContent = p.name !== color ? p.name : color;
+  let tag = el.querySelector('.token-tag');
+  if (p.customTag) {
+    if (!tag) { tag = document.createElement('div'); tag.className='token-tag'; el.appendChild(tag); }
+    tag.textContent = p.customTag;
+  } else if (tag) tag.remove();
+}
+
+// ═══════════════════════════════════════════════════════
+//  CONTEXT MENU
+// ═══════════════════════════════════════════════════════
+let ctxColor = null, ctxMode = null;
+const ctxMenu = document.getElementById('ctx-menu');
+
+function showCtxMenu(x, y, color, mode) {
+  ctxColor = color; ctxMode = mode;
+  ctxMenu.style.left = x + 'px';
+  ctxMenu.style.top = y + 'px';
+  ctxMenu.classList.add('open');
+
+  // Token toggle
+  const inMap = !!state.tokens[color];
+  const moveItem = document.getElementById('ctx-move-token');
+  moveItem.textContent = inMap ? '🗑 Remove from Map' : '📍 Place on Map';
+  moveItem.onclick = () => { inMap ? removeTokenFromMap(color) : addTokenToMap(color); closeCtxMenu(); };
+
+  // ctx-remove-token is redundant with ctx-move-token — always hide it
+  document.getElementById('ctx-remove-token').style.display = 'none';
+
+  // View detail
+  document.getElementById('ctx-view-detail').onclick = () => { openDetailPopup(color); closeCtxMenu(); };
+
+  // Category sub
+  document.getElementById('ctx-set-cat').onclick = () => {
+    const sub = document.getElementById('ctx-cat-sub');
+    sub.style.display = sub.style.display === 'none' ? 'block' : 'none';
+  };
+
+  const sub = document.getElementById('ctx-cat-sub');
+  sub.style.display = 'none';
+  sub.innerHTML = CATEGORIES.map(cat => `
+    <div class="ctx-item ${cat.cls}" onclick="setPlayerCat('${color}','${cat.id}')">
+      ${cat.label}
+    </div>`).join('');
+
+  // Position
+  const vw = window.innerWidth, vh = window.innerHeight;
+  if (x + 200 > vw) ctxMenu.style.left = (x - 200) + 'px';
+  if (y + 300 > vh) ctxMenu.style.top = (y - 200) + 'px';
+}
+
+function closeCtxMenu() {
+  ctxMenu.classList.remove('open');
+  ctxColor = null;
+}
+
+document.addEventListener('click', (e) => {
+  if (!ctxMenu.contains(e.target)) closeCtxMenu();
+});
+document.addEventListener('contextmenu', (e) => {
+  // Only on map background
+  if (!e.target.closest('.player-token') && !e.target.closest('#ctx-menu')) {
+    closeCtxMenu();
+  }
+});
+
+function setPlayerCat(color, cat) {
+  state.players[color].category = cat;
+  saveState();
+  renderSidebar();
+  refreshToken(color);
+  if (ctxColor === color && document.getElementById('dp-img').src) updateDetailPopupBadge();
+  closeCtxMenu();
+}
+
+// ═══════════════════════════════════════════════════════
+//  SIDEBAR
+// ═══════════════════════════════════════════════════════
+function toggleSidebar() {
+  const sb = document.getElementById('sidebar');
+  sb.classList.toggle('open');
+  document.getElementById('btn-tracker').classList.toggle('active', sb.classList.contains('open'));
+  if (sb.classList.contains('open')) renderSidebar();
+}
+
+function renderSidebar() {
+  const body = document.getElementById('sidebar-body');
+  body.innerHTML = '';
+
+  CATEGORIES.forEach(cat => {
+    const players = COLORS.filter(c => state.players[c].category === cat.id);
+    if (cat.id !== 'unused' && players.length === 0) return;
+
+    const sec = document.createElement('div');
+    sec.className = 'category-section';
+
+    const header = document.createElement('div');
+    header.className = 'category-header ' + cat.cls;
+    header.innerHTML = `${cat.label} <span class="cat-count">${players.length}</span>`;
+    header.onclick = () => {
+      const pl = sec.querySelector('.category-players');
+      if (pl) pl.style.display = pl.style.display === 'none' ? '' : 'none';
+    };
+    sec.appendChild(header);
+
+    if (cat.id === 'unused') {
+      const unusedPlayers = COLORS.filter(c => state.players[c].category === 'unused');
+      if (unusedPlayers.length === 0) return;
+    }
+
+    const pl = document.createElement('div');
+    pl.className = 'category-players';
+
+    players.forEach(color => {
+      pl.appendChild(buildPlayerTag(color, cat));
+    });
+
+    sec.appendChild(pl);
+    body.appendChild(sec);
+  });
+
+  // "Unused" category: show all colors not in any active category differently
+  // Already handled above via filter
+}
+
+function buildPlayerTag(color, cat) {
+  const p = state.players[color];
+  const div = document.createElement('div');
+  div.className = 'player-tag' + (cat.id === 'unused' ? ' unused' : '');
+  div.dataset.color = color;
+
+  const img = document.createElement('img');
+  img.src = getImgSrc(color);
+  img.alt = color;
+  img.onerror = function() { this.style.background='#2a3550'; };
+
+  const info = document.createElement('div');
+  info.className = 'tag-info';
+
+  const nameInput = document.createElement('input');
+  nameInput.className = 'tag-name-input';
+  nameInput.type = 'text';
+  nameInput.value = p.name;
+  nameInput.placeholder = color;
+  nameInput.addEventListener('change', () => {
+    state.players[color].name = nameInput.value || color;
+    saveState();
+    refreshToken(color);
+  });
+  nameInput.addEventListener('click', e => e.stopPropagation());
+
+  const colorLabel = document.createElement('div');
+  colorLabel.className = 'tag-color ' + cat.cls;
+  colorLabel.textContent = color;
+
+  if (p.customTag) {
+    const tagEl = document.createElement('div');
+    tagEl.className = 'tag-ctag';
+    tagEl.textContent = '🏷 ' + p.customTag;
+    info.appendChild(nameInput);
+    info.appendChild(colorLabel);
+    info.appendChild(tagEl);
+  } else {
+    info.appendChild(nameInput);
+    info.appendChild(colorLabel);
+  }
+
+  const onMap = !!state.tokens[color];
+  const mapIndicator = document.createElement('span');
+  mapIndicator.style.fontSize = '12px';
+  mapIndicator.style.color = onMap ? '#27ae60' : 'var(--text2)';
+  mapIndicator.title = onMap ? 'On map' : 'Not on map';
+  mapIndicator.textContent = onMap ? '📍' : '○';
+
+  div.appendChild(img);
+  div.appendChild(info);
+  div.appendChild(mapIndicator);
+
+  div.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    showCtxMenu(e.clientX, e.clientY, color, 'sidebar');
+  });
+
+  div.addEventListener('dblclick', () => openDetailPopup(color));
+
+  return div;
+}
+
+// ═══════════════════════════════════════════════════════
+//  DETAIL POPUP
+// ═══════════════════════════════════════════════════════
+let detailColor = null;
+
+function openDetailPopup(color) {
+  detailColor = color;
+  const p = state.players[color];
+
+  document.getElementById('dp-img').src = getImgSrc(color);
+  document.getElementById('dp-img').onerror = function() { this.style.background='#2a3550'; };
+  document.getElementById('dp-name').textContent = p.name;
+  document.getElementById('dp-color').textContent = color;
+  document.getElementById('dp-ctag').value = p.customTag || '';
+  document.getElementById('dp-notes').value = p.notes || '';
+
+  updateDetailPopupBadge();
+
+  // Category select
+  const sel = document.getElementById('dp-cat-select');
+  sel.innerHTML = CATEGORIES.map(c =>
+    `<option value="${c.id}" ${p.category === c.id ? 'selected' : ''}>${c.label}</option>`
+  ).join('');
+
+  // Round notes
+  const rn = document.getElementById('dp-round-notes');
+  rn.innerHTML = '';
+  if (p.roundNotes && p.roundNotes.length > 0) {
+    const h = document.createElement('h4');
+    h.style.cssText = 'font-size:12px;color:var(--text2);margin-bottom:8px;text-transform:uppercase;';
+    h.textContent = 'Round & Meeting Notes';
+    rn.appendChild(h);
+    p.roundNotes.forEach(note => {
+      const sec = document.createElement('div');
+      sec.className = 'round-note-section';
+      const label = document.createElement('h5');
+      label.textContent = note.label || `Round ${note.round}`;
+      const text = document.createElement('p');
+      text.textContent = note.text || '(no note)';
+      sec.appendChild(label); sec.appendChild(text);
+      rn.appendChild(sec);
+    });
+  }
+
+  openPopup('detail-popup-overlay');
+}
+
+function updateDetailPopupBadge() {
+  if (!detailColor) return;
+  const p = state.players[detailColor];
+  const cat = CAT_MAP[p.category];
+  const badge = document.getElementById('dp-cat-badge');
+  badge.innerHTML = `<span class="cat-badge ${cat.cls}">${cat.label}</span>`;
+}
+
+function saveDetailEdit() {
+  if (!detailColor) return;
+  const p = state.players[detailColor];
+  p.customTag = document.getElementById('dp-ctag').value;
+  p.notes = document.getElementById('dp-notes').value;
+  p.category = document.getElementById('dp-cat-select').value;
+  p.name = document.getElementById('dp-name').textContent;
+  updateDetailPopupBadge();
+  saveState();
+  refreshToken(detailColor);
+  renderSidebar();
+}
+
+// ═══════════════════════════════════════════════════════
+//  POPUPS UTILITY
+// ═══════════════════════════════════════════════════════
+function openPopup(id) { document.getElementById(id).classList.remove('hidden'); }
+function closePopup(id) { document.getElementById(id).classList.add('hidden'); }
+
+document.querySelectorAll('.popup-overlay').forEach(overlay => {
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closePopup(overlay.id);
+  });
+});
+
+// ═══════════════════════════════════════════════════════
+//  EVENT LOGGER
+// ═══════════════════════════════════════════════════════
+function openEventLogger() {
+  renderEventLog();
+  openPopup('event-popup-overlay');
+}
+
+function colorSelect(includeUnknown = true, id = 'ev-who') {
+  const opts = (includeUnknown ? ['<option value="unknown">Unknown</option>'] : [])
+    .concat(COLORS.map(c =>
+      `<option value="${c}" style="background:#12161e">${state.players[c].name !== c ? state.players[c].name + ' ('+c+')' : c}</option>`
+    )).join('');
+  return `<select id="${id}" style="background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:7px 10px;font-size:13px;width:100%">${opts}</select>`;
+}
+
+function multiColorSelect(id) {
+  return `<div id="${id}-container" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;max-height:180px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--panel2)">
+    ${COLORS.map(c => `<label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;padding:3px">
+      <input type="checkbox" value="${c}" class="${id}-cb" style="accent-color:var(--accent)">
+      <img src="${getImgSrc(c)}" style="width:18px;height:18px;border-radius:50%" onerror="this.style.background='#2a3550'">
+      ${c}
+    </label>`).join('')}
+  </div>`;
+}
+
+function triggerEvent(type) {
+  const inner = document.getElementById('sub-popup-inner');
+  inner.innerHTML = '';
+
+  switch(type) {
+    case 'new_game':
+      inner.innerHTML = `<h3>🎮 New Game</h3>
+        <p style="color:var(--text2);margin-bottom:16px;font-size:13px">This will reset all player categories and notes. Are you sure?</p>
+        <div class="btn-row">
+          <button class="btn btn-danger" onclick="doNewGame()">Reset Everything</button>
+          <button class="btn btn-secondary" onclick="closePopup('sub-popup-overlay')">Cancel</button>
+        </div>`;
+      break;
+
+    case 'report':
+      inner.innerHTML = `<h3>🚨 Report / Emergency Button</h3>
+        <div class="form-row"><label>Reported By</label>${colorSelect(true,'ev-reporter')}</div>
+        <div class="form-row"><label>Body Reported (if any)</label>${colorSelect(true,'ev-body')}</div>
+        <div class="form-row"><label>Additional Deaths</label>${multiColorSelect('ev-dead')}</div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="doReport()">Enter Meeting</button>
+          <button class="btn btn-secondary" onclick="closePopup('sub-popup-overlay')">Cancel</button>
+        </div>`;
+      break;
+
+    case 'kill':
+      inner.innerHTML = `<h3>🗡 Kill Event</h3>
+        <div class="form-row"><label>Killer (Imposter)</label>${colorSelect(true,'ev-killer')}</div>
+        <div class="form-row"><label>Victim</label>${colorSelect(true,'ev-victim')}</div>
+        <div class="form-row"><label>Kill Type</label>
+          <select id="ev-killtype" style="background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:7px 10px;font-size:13px;width:100%">
+            <option>Regular Kill</option><option>Viper Kill</option>
+          </select></div>
+        <div class="form-row"><label>Imposter Action Before Kill</label>
+          <select id="ev-killevent" style="background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:7px 10px;font-size:13px;width:100%">
+            <option>None observed</option><option>Vented</option><option>Shapeshifted</option><option>Vanished</option>
+          </select></div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="doKill()">Log Kill</button>
+          <button class="btn btn-secondary" onclick="closePopup('sub-popup-overlay')">Cancel</button>
+        </div>`;
+      break;
+
+    case 'vent':
+      inner.innerHTML = `<h3>🕳 Vent Sighting</h3>
+        <div class="form-row"><label>Who Was Seen Venting?</label>${colorSelect(true,'ev-venter')}</div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="doVent()">Log</button>
+          <button class="btn btn-secondary" onclick="closePopup('sub-popup-overlay')">Cancel</button>
+        </div>`;
+      break;
+
+    case 'vitals_death':
+      inner.innerHTML = `<h3>💀 Death on Vitals</h3>
+        <div class="form-row"><label>Who Died?</label>${colorSelect(true,'ev-vitals-who')}</div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="doVitalsDeath()">Log</button>
+          <button class="btn btn-secondary" onclick="closePopup('sub-popup-overlay')">Cancel</button>
+        </div>`;
+      break;
+
+    case 'lights': logEvent('💡','Lights sabotaged'); closePopup('sub-popup-overlay'); renderEventLog(); return;
+    case 'comms': logEvent('📡','Comms sabotaged'); closePopup('sub-popup-overlay'); renderEventLog(); return;
+    case 'reactor': logEvent('☢️','Reactor meltdown initiated'); closePopup('sub-popup-overlay'); renderEventLog(); return;
+    case 'o2': logEvent('😤','O2 sabotaged'); closePopup('sub-popup-overlay'); renderEventLog(); return;
+
+    case 'door':
+      inner.innerHTML = `<h3>🚪 Door Closed</h3>
+        <div class="form-row"><label>Which Room?</label>
+          <select id="ev-room" style="background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:7px 10px;font-size:13px;width:100%">
+            ${ROOMS.map(r=>`<option>${r}</option>`).join('')}
+          </select></div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="doDoor()">Log</button>
+          <button class="btn btn-secondary" onclick="closePopup('sub-popup-overlay')">Cancel</button>
+        </div>`;
+      break;
+
+    case 'noisemaker':
+      closePopup('sub-popup-overlay');
+      openNoisemakerMap();
+      return;
+
+    case 'custom':
+      inner.innerHTML = `<h3>📝 Custom Event</h3>
+        <div class="form-row"><label>Description</label>
+          <textarea id="ev-custom-desc" placeholder="Describe the event..." style="min-height:80px"></textarea></div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="doCustom()">Log</button>
+          <button class="btn btn-secondary" onclick="closePopup('sub-popup-overlay')">Cancel</button>
+        </div>`;
+      break;
+  }
+
+  openPopup('sub-popup-overlay');
+}
+
+function doNewGame() {
+  COLORS.forEach(c => {
+    state.players[c].category = 'default';
+    state.players[c].customTag = '';
+    state.players[c].notes = '';
+    state.players[c].roundNotes = [];
+    state.players[c].name = c;
+  });
+  gameRound = 0; gameMeeting = 0;
+  state.events = [];
+  saveState();
+  renderSidebar();
+  renderTokens();
+  closePopup('sub-popup-overlay');
+  logEvent('🎮', 'New game started – all data reset');
+  renderEventLog();
+}
+
+function doReport() {
+  const reporter = document.getElementById('ev-reporter')?.value || 'Unknown';
+  const body = document.getElementById('ev-body')?.value || 'Unknown';
+  const deadCbs = document.querySelectorAll('.ev-dead-cb:checked');
+  const dead = Array.from(deadCbs).map(cb => cb.value);
+
+  // Mark body as dead
+  if (body !== 'unknown') {
+    state.players[body].category = 'dead';
+    state.players[body].roundNotes.push({label: `Round ${gameRound} – Reported Dead`, text: `Body reported by ${reporter}.`});
+    refreshToken(body);
+  }
+  dead.forEach(d => {
+    state.players[d].category = 'dead';
+    refreshToken(d);
+  });
+
+  gameMeeting++;
+  const rName = reporter !== 'unknown' ? (state.players[reporter]?.name || reporter) : 'Unknown';
+  let desc = `Meeting called by ${rName}`;
+  if (body !== 'unknown') desc += ` – body: ${state.players[body]?.name || body}`;
+  if (dead.length > 0) desc += ` + ${dead.length} more dead`;
+
+  logEvent('🚨', desc);
+  saveState();
+  closePopup('sub-popup-overlay');
+  renderSidebar();
+  enterMeeting(desc);
+}
+
+function doKill() {
+  const killer = document.getElementById('ev-killer')?.value || 'Unknown';
+  const victim = document.getElementById('ev-victim')?.value || 'Unknown';
+  const type = document.getElementById('ev-killtype')?.value || 'Regular Kill';
+  const action = document.getElementById('ev-killevent')?.value || '';
+
+  if (victim !== 'unknown') {
+    state.players[victim].category = 'dead';
+    refreshToken(victim);
+  }
+  if (killer !== 'unknown') {
+    if (state.players[killer].category === 'default') state.players[killer].category = 'sus';
+    refreshToken(killer);
+    state.players[killer].roundNotes.push({
+      label: `Round ${gameRound} Kill`,
+      text: `Killed ${victim !== 'unknown' ? (state.players[victim]?.name || victim) : 'unknown'}. Type: ${type}. Action: ${action}`
+    });
+  }
+
+  const kName = killer !== 'unknown' ? (state.players[killer]?.name || killer) : 'Unknown';
+  const vName = victim !== 'unknown' ? (state.players[victim]?.name || victim) : 'Unknown';
+  logEvent('🗡', `${kName} killed ${vName} (${type})${action !== 'None observed' ? ' after ' + action : ''}`);
+  saveState();
+  renderSidebar();
+  closePopup('sub-popup-overlay');
+  renderEventLog();
+}
+
+function doVent() {
+  const who = document.getElementById('ev-venter')?.value || 'Unknown';
+  if (who !== 'unknown') {
+    if (['default','slightly_sus','likely_cleared','hard_cleared'].includes(state.players[who].category))
+      state.players[who].category = 'sus';
+    state.players[who].roundNotes.push({label: `Round ${gameRound} – Vent`, text: `Seen venting.`});
+    refreshToken(who);
+  }
+  const name = who !== 'unknown' ? (state.players[who]?.name || who) : 'Unknown';
+  logEvent('🕳', `${name} seen venting`);
+  saveState(); renderSidebar(); closePopup('sub-popup-overlay'); renderEventLog();
+}
+
+function doVitalsDeath() {
+  const who = document.getElementById('ev-vitals-who')?.value || 'Unknown';
+  if (who !== 'unknown') {
+    state.players[who].category = 'dead';
+    refreshToken(who);
+  }
+  const name = who !== 'unknown' ? (state.players[who]?.name || who) : 'Unknown';
+  logEvent('💀', `${name} died (seen on vitals)`);
+  saveState(); renderSidebar(); closePopup('sub-popup-overlay'); renderEventLog();
+}
+
+function doDoor() {
+  const room = document.getElementById('ev-room')?.value || '?';
+  logEvent('🚪', `${room} door closed`);
+  closePopup('sub-popup-overlay'); renderEventLog();
+}
+
+function doCustom() {
+  const desc = document.getElementById('ev-custom-desc')?.value || '(no description)';
+  logEvent('📝', desc);
+  closePopup('sub-popup-overlay'); renderEventLog();
+}
+
+function logEvent(icon, text) {
+  const now = new Date();
+  const time = now.toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  state.events.unshift({icon, text, time});
+  if (state.events.length > 100) state.events.pop();
+  saveState();
+  renderEventLog();
+}
+
+function renderEventLog() {
+  const list = document.getElementById('event-log-list');
+  if (!list) return;
+  if (state.events.length === 0) {
+    list.innerHTML = '<div style="padding:12px;color:var(--text2);font-size:12px;text-align:center">No events yet</div>';
+    return;
+  }
+  list.innerHTML = state.events.map(e => `
+    <div class="log-entry">
+      <span class="log-time">${e.time}</span>
+      <span class="log-icon">${e.icon}</span>
+      <span class="log-text">${e.text}</span>
+    </div>`).join('');
+}
+
+function clearEvents() {
+  state.events = [];
+  saveState();
+  renderEventLog();
+}
+
+// ═══════════════════════════════════════════════════════
+//  MEETING MODE
+// ═══════════════════════════════════════════════════════
+function enterMeeting(title) {
+  gameRound++;
+  document.getElementById('meeting-title').textContent = title || 'Emergency Meeting';
+  const area = document.getElementById('meeting-tags-area');
+  area.innerHTML = '';
+
+  const activePlayers = COLORS.filter(c => !['left','unused'].includes(state.players[c].category));
+
+  activePlayers.forEach(color => {
+    const p = state.players[color];
+    const tag = document.createElement('div');
+    tag.className = 'meeting-tag';
+    const cat = CAT_MAP[p.category];
+
+    tag.innerHTML = `
+      <img src="${getImgSrc(color)}" alt="${color}" onerror="this.style.background='#2a3550'">
+      <div class="mt-name">${p.name}</div>
+      <div class="mt-color">${color}</div>
+      <span class="mt-cat cat-badge ${cat.cls}">${cat.label.split(' ').slice(1).join(' ')}</span>
+      ${p.customTag ? `<span class="mt-ctag">${p.customTag}</span>` : ''}
+    `;
+
+    tag.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openDetailPopup(color);
+    });
+
+    tag.addEventListener('click', () => openDetailPopup(color));
+
+    area.appendChild(tag);
+  });
+
+  document.getElementById('meeting-overlay').classList.add('active');
+}
+
+function endMeeting() {
+  // Show vote-out popup before closing meeting
+  const inner = document.getElementById('sub-popup-inner');
+  const activePlayers = COLORS.filter(c => !['dead','left','unused'].includes(state.players[c].category));
+  inner.innerHTML = `
+    <h3>✅ End Meeting</h3>
+    <p style="color:var(--text2);font-size:13px;margin-bottom:16px">Was anyone voted out this meeting?</p>
+    <div class="form-row">
+      <label>Voted Out</label>
+      <select id="vo-who" style="background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:7px 10px;font-size:13px;width:100%">
+        <option value="">No one / Skip vote</option>
+        ${activePlayers.map(c => `<option value="${c}">${state.players[c].name} (${c})</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-row" id="vo-role-row" style="display:none">
+      <label>Their Role</label>
+      <select id="vo-role" style="background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:7px 10px;font-size:13px;width:100%">
+        <option value="unknown">Unknown</option>
+        <option value="crew">Crewmate / Crew Role</option>
+        <option value="imp">Impostor / Imp Role</option>
+      </select>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="confirmEndMeeting()">Confirm &amp; End</button>
+      <button class="btn btn-secondary" onclick="doEndMeeting(null,null)">Skip &amp; End</button>
+    </div>
+  `;
+  // Show/hide role selector based on selection
+  document.getElementById('vo-who').addEventListener('change', function() {
+    document.getElementById('vo-role-row').style.display = this.value ? '' : 'none';
+  });
+  openPopup('sub-popup-overlay');
+}
+
+function confirmEndMeeting() {
+  const who = document.getElementById('vo-who').value;
+  const role = who ? document.getElementById('vo-role').value : null;
+  doEndMeeting(who || null, role);
+}
+
+function doEndMeeting(ejectedColor, role) {
+  closePopup('sub-popup-overlay');
+  document.getElementById('meeting-overlay').classList.remove('active');
+
+  if (ejectedColor) {
+    const p = state.players[ejectedColor];
+    p.category = 'dead';
+    if (role === 'imp') {
+      p.roundNotes.push({label: `Meeting ${gameMeeting} – Ejected`, text: `Voted out. Confirmed IMPOSTOR.`});
+      logEvent('🎉', `${p.name} was ejected — confirmed Impostor!`);
+    } else if (role === 'crew') {
+      p.roundNotes.push({label: `Meeting ${gameMeeting} – Ejected`, text: `Voted out. Confirmed Crewmate.`});
+      logEvent('😢', `${p.name} was ejected — confirmed Crewmate.`);
+    } else {
+      p.roundNotes.push({label: `Meeting ${gameMeeting} – Ejected`, text: `Voted out. Role unknown.`});
+      logEvent('🚫', `${p.name} was ejected (role unknown).`);
+    }
+    refreshToken(ejectedColor);
+    renderSidebar();
+    saveState();
+  } else {
+    logEvent('🗳', `Meeting ${gameMeeting} ended — no one ejected.`);
+  }
+  renderEventLog();
+}
+
+// ═══════════════════════════════════════════════════════
+//  NOISEMAKER
+// ═══════════════════════════════════════════════════════
+let nmCtx, nmMarker = null;
+
+function openNoisemakerMap() {
+  const popup = document.getElementById('noisemaker-map');
+  popup.classList.add('open');
+  const canvas = document.getElementById('nm-canvas');
+  nmCtx = canvas.getContext('2d');
+
+  const img = new Image();
+  img.src = state.mapDetailed ? 'assets/Skeld/2.png' : 'assets/Skeld/1.png';
+  img.onload = () => { nmCtx.drawImage(img, 0, 0, 560, 280); };
+  img.onerror = () => { nmCtx.fillStyle = '#0e1520'; nmCtx.fillRect(0,0,560,280); nmCtx.fillStyle='#2a3550'; nmCtx.font='14px sans-serif'; nmCtx.fillText('Map not loaded',20,140); };
+
+  canvas.onclick = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    nmMarker = {x: e.clientX - rect.left, y: e.clientY - rect.top};
+    // Redraw
+    const img2 = new Image();
+    img2.src = state.mapDetailed ? 'assets/Skeld/2.png' : 'assets/Skeld/1.png';
+    img2.onload = () => {
+      nmCtx.drawImage(img2, 0, 0, 560, 280);
+      nmCtx.beginPath();
+      nmCtx.arc(nmMarker.x, nmMarker.y, 10, 0, Math.PI*2);
+      nmCtx.fillStyle = 'rgba(255,80,50,0.7)';
+      nmCtx.fill();
+      nmCtx.strokeStyle = '#fff';
+      nmCtx.lineWidth = 2;
+      nmCtx.stroke();
+    };
+    img2.onerror = () => {
+      nmCtx.fillStyle = '#0e1520'; nmCtx.fillRect(0,0,560,280);
+      nmCtx.beginPath();
+      nmCtx.arc(nmMarker.x, nmMarker.y, 10, 0, Math.PI*2);
+      nmCtx.fillStyle = 'rgba(255,80,50,0.7)'; nmCtx.fill();
+    };
+  };
+}
+
+function confirmNoisemaker() {
+  if (nmMarker) {
+    logEvent('🔔', `Noisemaker marked at approx position (${Math.round(nmMarker.x*2.5)}, ${Math.round(nmMarker.y*2.5)}) on map`);
+    renderEventLog();
+  } else {
+    logEvent('🔔', 'Noisemaker triggered (location unknown)');
+    renderEventLog();
+  }
+  cancelNoisemaker();
+}
+
+function cancelNoisemaker() {
+  document.getElementById('noisemaker-map').classList.remove('open');
+  nmMarker = null;
+}
+
+// ═══════════════════════════════════════════════════════
+//  DRAW MODE (Dev: table border)
+// ═══════════════════════════════════════════════════════
+const drawCanvas = document.getElementById('draw-overlay-canvas');
+const drawCtx = drawCanvas.getContext('2d');
+let isDrawing = false;
+
+function toggleDrawMode() {
+  state.drawMode = !state.drawMode;
+  const tools = document.getElementById('draw-tools');
+  const btn = document.getElementById('btn-draw');
+  tools.classList.toggle('active', state.drawMode);
+  btn.classList.toggle('active', state.drawMode);
+
+  if (state.drawMode) {
+    drawCanvas.style.pointerEvents = 'all';
+    drawCanvas.style.cursor = 'crosshair';
+    if (drawCanvas.width !== 1400) { drawCanvas.width = 1400; drawCanvas.height = 700; }
+    redrawCanvas();
+  } else {
+    drawCanvas.style.pointerEvents = 'none';
+    drawCanvas.style.cursor = '';
+    redrawCanvas(); // keep loaded layout visible after exiting draw mode
+  }
+}
+
+drawCanvas.addEventListener('mousedown', (e) => {
+  if (!state.drawMode) return;
+  e.stopPropagation();
+  isDrawing = true;
+  const rect = drawCanvas.getBoundingClientRect();
+  const scl = 1400 / rect.width;
+  state.drawPoints.push([{x: (e.clientX - rect.left)*scl, y: (e.clientY - rect.top)*scl}]);
+});
+
+drawCanvas.addEventListener('mousemove', (e) => {
+  if (!isDrawing || !state.drawMode) return;
+  const rect = drawCanvas.getBoundingClientRect();
+  const scl = 1400 / rect.width;
+  const pts = state.drawPoints;
+  if (pts.length) pts[pts.length-1].push({x:(e.clientX-rect.left)*scl, y:(e.clientY-rect.top)*scl});
+  redrawCanvas();
+});
+
+drawCanvas.addEventListener('mouseup', () => { isDrawing = false; });
+
+function redrawCanvas() {
+  drawCtx.clearRect(0, 0, 1400, 700);
+
+  // Draw user in-session strokes (draw mode only — layout outline not shown on map)
+  drawCtx.strokeStyle = '#00ffaa';
+  drawCtx.lineWidth = 2;
+  drawCtx.setLineDash([6,3]);
+  drawCtx.shadowColor = 'transparent';
+  drawCtx.shadowBlur = 0;
+  state.drawPoints.forEach(function(pts) {
+    if (pts.length < 2) return;
+    drawCtx.beginPath();
+    drawCtx.moveTo(pts[0].x, pts[0].y);
+    pts.forEach(function(p) { drawCtx.lineTo(p.x, p.y); });
+    drawCtx.stroke();
+  });
+  drawCtx.setLineDash([]);
+}
+
+function clearDrawing() { state.drawPoints = []; redrawCanvas(); }
+
+function downloadDrawData() {
+  const data = JSON.stringify({tablePoints: state.drawPoints, note:'Use these coordinates to position player tokens around the meeting table.'}, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'skeld-layout.json';
+  a.click();
+}
+
+// ═══════════════════════════════════════════════════════
+//  GAME SETTINGS
+// ═══════════════════════════════════════════════════════
+function openGameSettings() {
+  renderSettingsForm();
+  openPopup('settings-popup-overlay');
+}
+
+function makeSettingInput(key, label, type='number', options=null, placeholder='Unknown') {
+  const val = state.settings[key] !== undefined ? state.settings[key] : '';
+  if (type === 'select' && options) {
+    return `<div class="form-row">
+      <label>${label}</label>
+      <select id="s-${key}" style="background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:7px 10px;font-size:13px;width:100%">
+        ${options.map(o=>`<option value="${o}" ${val===o?'selected':''}>${o}</option>`).join('')}
+      </select></div>`;
+  }
+  if (type === 'toggle') {
+    return `<div class="toggle-row">
+      <span style="font-size:13px">${label}</span>
+      <div class="toggle ${val?'on':''}" id="s-${key}" onclick="this.classList.toggle('on')"></div>
+    </div>`;
+  }
+  return `<div class="form-row">
+    <label>${label}</label>
+    <input type="${type==='number'?'number':'text'}" id="s-${key}" value="${val}" placeholder="${placeholder}" step="any" style="background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:7px 10px;font-size:13px;width:100%">
+  </div>`;
+}
+
+function renderSettingsForm() {
+  const s = state.settings;
+  const body = document.getElementById('settings-body');
+  body.innerHTML = `
+    <div class="settings-section">
+      <div class="settings-section-header" onclick="toggleSettingsSection(this)">⚙️ Lobby & Game Basics</div>
+      <div class="settings-section-body">
+        <div class="form-grid">
+          ${makeSettingInput('playerCount','Players','number','','e.g. 10')}
+          ${makeSettingInput('imposterCount','Imposters','number','','e.g. 2')}
+          ${makeSettingInput('killCooldown','Kill Cooldown (s)','number','','e.g. 25')}
+          ${makeSettingInput('killDistance','Kill Distance','select',['Short','Normal','Long'])}
+          ${makeSettingInput('playerSpeed','Player Speed','number','','e.g. 1.0')}
+          ${makeSettingInput('impVision','Imp Vision','number','','e.g. 1.5')}
+          ${makeSettingInput('crewVision','Crew Vision','number','','e.g. 1.0')}
+          ${makeSettingInput('emergencyMeetings','# Emergency Meetings','number','')}
+          ${makeSettingInput('emergencyCooldown','Emergency Cooldown (s)','number','')}
+          ${makeSettingInput('discussionTime','Discussion Time (s)','number','')}
+          ${makeSettingInput('votingTime','Voting Time (s)','number','')}
+        </div>
+        ${makeSettingInput('anonymousVotes','Anonymous Votes','toggle')}
+        ${makeSettingInput('confirmEjects','Confirm Ejects','toggle')}
+        ${makeSettingInput('taskBarUpdates','Task Bar Updates','select',['Always','Meetings','Never'])}
+        <div class="form-row"><label>My Color</label>
+          <select id="s-myColor" style="background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:7px 10px;font-size:13px;width:100%">
+            <option value="">Unknown</option>
+            ${COLORS.map(c=>`<option value="${c}" ${s.myColor===c?'selected':''}>${c}</option>`).join('')}
+          </select></div>
+        ${makeSettingInput('myRole','My Role','select',['Crewmate','Impostor','Engineer','Scientist','Tracker','Noisemaker','Guardian Angel','Shapeshifter','Phantom','Morphling','Swooper','Wraith'])}
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-header" onclick="toggleSettingsSection(this)">📋 Tasks</div>
+      <div class="settings-section-body">
+        <div class="form-grid">
+          ${makeSettingInput('commonTasks','Common Tasks','number','')}
+          ${makeSettingInput('longTasks','Long Tasks','number','')}
+          ${makeSettingInput('shortTasks','Short Tasks','number','')}
+        </div>
+        ${makeSettingInput('visTasks','Visual Tasks','toggle')}
+        <div id="common-task-inputs"></div>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-header" onclick="toggleSettingsSection(this)">🎭 Roles & Counts</div>
+      <div class="settings-section-body">
+        <div class="form-grid-3">
+          ${['Engineer','Scientist','Tracker','Noisemaker','Guardian Angel','Shapeshifter','Phantom','Morphling','Swooper','Wraith'].map(r => `
+            <div class="form-row"><label>${r}</label>
+              <input type="number" id="s-role-${r.replace(/\s/g,'_')}" value="${s['role_'+r.replace(/\s/g,'_')]||0}" min="0" placeholder="0" style="background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:6px 10px;font-size:12px">
+            </div>`).join('')}
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-header" onclick="toggleSettingsSection(this)">🔧 Role Settings</div>
+      <div class="settings-section-body">
+        <div style="font-size:11px;color:var(--text2);margin-bottom:10px;text-transform:uppercase;letter-spacing:1px">Vitals</div>
+        <div class="form-grid">
+          ${makeSettingInput('vitalsCd','Vitals Cooldown (s)')}
+          ${makeSettingInput('vitalsBattery','Vitals Battery (s)')}
+        </div>
+        <div style="font-size:11px;color:var(--text2);margin-bottom:10px;margin-top:10px;text-transform:uppercase;letter-spacing:1px">Guardian Angel</div>
+        <div class="form-grid">
+          ${makeSettingInput('angelProtectCd','Protect Cooldown (s)')}
+          ${makeSettingInput('protectDuration','Protection Duration (s)')}
+          ${makeSettingInput('protectVisibility','Visibility to Impostor','select',['Visible','Invisible'])}
+        </div>
+        <div style="font-size:11px;color:var(--text2);margin-bottom:10px;margin-top:10px;text-transform:uppercase;letter-spacing:1px">Engineer</div>
+        <div class="form-grid">
+          ${makeSettingInput('engVentCd','Vent Cooldown (s)')}
+          ${makeSettingInput('engMaxVentTime','Max Time in Vent (s)')}
+        </div>
+        <div style="font-size:11px;color:var(--text2);margin-bottom:10px;margin-top:10px;text-transform:uppercase;letter-spacing:1px">Noisemaker</div>
+        <div class="form-grid">
+          ${makeSettingInput('noisemakerImpAlert','Imp Gets Alert','toggle')}
+          ${makeSettingInput('noisemakerAlertDuration','Alert Duration (s)')}
+        </div>
+        <div style="font-size:11px;color:var(--text2);margin-bottom:10px;margin-top:10px;text-transform:uppercase;letter-spacing:1px">Tracker</div>
+        <div class="form-grid">
+          ${makeSettingInput('trackingCd','Tracking Cooldown (s)')}
+          ${makeSettingInput('trackingDelay','Tracking Delay (s)')}
+          ${makeSettingInput('trackingDuration','Tracking Duration (s)')}
+        </div>
+        <div style="font-size:11px;color:var(--text2);margin-bottom:10px;margin-top:10px;text-transform:uppercase;letter-spacing:1px">Detective</div>
+        <div class="form-grid">
+          ${makeSettingInput('detecSuspectsPerCase','Suspects Per Case','number')}
+        </div>
+        <div style="font-size:11px;color:var(--text2);margin-bottom:10px;margin-top:10px;text-transform:uppercase;letter-spacing:1px">Shapeshifter</div>
+        <div class="form-grid">
+          ${makeSettingInput('ssLeaveEvidence','Leave Evidence','toggle')}
+          ${makeSettingInput('ssDuration','Shapeshift Duration (s)')}
+          ${makeSettingInput('ssCd','Shapeshift Cooldown (s)')}
+        </div>
+        <div style="font-size:11px;color:var(--text2);margin-bottom:10px;margin-top:10px;text-transform:uppercase;letter-spacing:1px">Phantom / Vanish</div>
+        <div class="form-grid">
+          ${makeSettingInput('vanishDuration','Vanish Duration (s)')}
+          ${makeSettingInput('vanishCd','Vanish Cooldown (s)')}
+        </div>
+        <div style="font-size:11px;color:var(--text2);margin-bottom:10px;margin-top:10px;text-transform:uppercase;letter-spacing:1px">Viper</div>
+        <div class="form-grid">
+          ${makeSettingInput('viperDissolveTime','Dissolve Time (s)')}
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Update common task inputs
+  updateCommonTaskInputs();
+  const ctInput = document.getElementById('s-commonTasks');
+  if (ctInput) ctInput.addEventListener('change', updateCommonTaskInputs);
+}
+
+function updateCommonTaskInputs() {
+  const n = parseInt(document.getElementById('s-commonTasks')?.value) || 0;
+  const container = document.getElementById('common-task-inputs');
+  if (!container) return;
+  container.innerHTML = '';
+  for (let i = 1; i <= Math.min(n, 2); i++) {
+    const div = document.createElement('div');
+    div.className = 'form-row';
+    div.innerHTML = `<label>Common Task ${i}</label>
+      <input type="text" id="s-commonTask${i}" value="${state.settings['commonTask'+i]||''}" placeholder="Task name" style="background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:7px 10px;font-size:13px;width:100%">`;
+    container.appendChild(div);
+  }
+}
+
+function toggleSettingsSection(header) {
+  const body = header.nextElementSibling;
+  body.style.display = body.style.display === 'none' ? '' : 'none';
+}
+
+function saveSettings() {
+  const s = state.settings;
+  const fields = ['playerCount','imposterCount','killCooldown','killDistance','playerSpeed','impVision','crewVision',
+    'emergencyMeetings','emergencyCooldown','discussionTime','votingTime','taskBarUpdates','myColor','myRole',
+    'commonTasks','longTasks','shortTasks','vitalsCd','vitalsBattery','angelProtectCd','protectDuration',
+    'protectVisibility','engVentCd','engMaxVentTime','noisemakerAlertDuration','trackingCd','trackingDelay',
+    'trackingDuration','detecSuspectsPerCase','ssDuration','ssCd','vanishDuration','vanishCd','viperDissolveTime',
+    'commonTask1','commonTask2'];
+  fields.forEach(f => {
+    const el = document.getElementById('s-' + f);
+    if (el) s[f] = el.tagName === 'SELECT' ? el.value : (el.type === 'number' ? parseFloat(el.value)||'' : el.value);
+  });
+  // Toggles
+  ['anonymousVotes','confirmEjects','visTasks','noisemakerImpAlert','ssLeaveEvidence'].forEach(f => {
+    const el = document.getElementById('s-' + f);
+    if (el) s[f] = el.classList.contains('on');
+  });
+  // Roles
+  ['Engineer','Scientist','Tracker','Noisemaker','Guardian Angel','Shapeshifter','Phantom','Morphling','Swooper','Wraith'].forEach(r => {
+    const key = r.replace(/\s/g,'_');
+    const el = document.getElementById('s-role-' + key);
+    if (el) s['role_'+key] = parseInt(el.value)||0;
+  });
+  saveState();
+  closePopup('settings-popup-overlay');
+}
+
+// ═══════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════
+// Scale token icon/label size based on table size from layout
+function applyTokenSizeFromTable() {
+  const tableSize = window._layoutTableSize;
+  if (!tableSize) return;
+  // Icon size: 20px min, 44px max, scaled to table size (typical table ~120-300px)
+  const iconSize = Math.max(20, Math.min(44, Math.round(tableSize * 0.18)));
+  const fontSize = Math.max(7, Math.min(11, Math.round(tableSize * 0.035)));
+  const tagSize  = Math.max(6, Math.min(10, Math.round(tableSize * 0.028)));
+  const sheet = document.getElementById('dyn-token-style') || (() => {
+    const s = document.createElement('style');
+    s.id = 'dyn-token-style';
+    document.head.appendChild(s);
+    return s;
+  })();
+  sheet.textContent = `
+    .player-token img { width: ${iconSize}px !important; height: ${iconSize}px !important; }
+    .player-token { min-width: ${iconSize}px !important; }
+    .player-token .token-label { font-size: ${fontSize}px !important; max-width: ${iconSize + 30}px !important; }
+    .player-token .token-tag   { font-size: ${tagSize}px !important;  max-width: ${iconSize + 30}px !important; }
+  `;
+}
+
+// ═══════════════════════════════════════════════════════
+// Derive evenly-spaced positions around the centroid of all layout points
+function positionsFromLayout(layout) {
+  const all = (layout.tablePoints || []).flat();
+  if (all.length === 0) return null;
+
+  // Compute bounding box centroid
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  all.forEach(function(p) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+  });
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  // Token size is computed from table size so icons scale with the table
+  const tableW = maxX - minX;
+  const tableH = maxY - minY;
+  const tableSize = Math.max(tableW, tableH);
+  // Store table metrics globally for token sizing
+  window._layoutTableSize = tableSize;
+  window._layoutCenter = {cx, cy};
+
+  // Place tokens just outside the table edge (small gap)
+  const rx = tableW / 2 + 28;
+  const ry = tableH / 2 + 28;
+
+  const positions = {};
+  COLORS.forEach(function(color, i) {
+    const angle = (2 * Math.PI * i / COLORS.length) - Math.PI / 2;
+    positions[color] = {
+      x: Math.round(cx + rx * Math.cos(angle)),
+      y: Math.round(cy + ry * Math.sin(angle))
+    };
+  });
+  return positions;
+}
+
+function init() {
+  loadState();
+  centerMap();
+
+  // Try to load assets/skeld-layout.json for table outline + token placement
+  fetch('assets/skeld-layout.json')
+    .then(function(r) {
+      if (!r.ok) throw new Error('not found');
+      return r.json();
+    })
+    .then(function(layout) {
+      loadedLayout = layout;
+      console.log('[Detective] Loaded skeld-layout.json – table-aware token sizing');
+
+      // Pre-run positionsFromLayout to compute tableSize before tokens render
+      positionsFromLayout(layout); // sets window._layoutTableSize
+      applyTokenSizeFromTable();
+
+      // Canvas size for draw mode
+      drawCanvas.width = 1400; drawCanvas.height = 700;
+
+      // If tokens have never been placed, distribute them around the table outline
+      if (Object.keys(state.tokens).length === 0) {
+        const derived = positionsFromLayout(layout);
+        COLORS.forEach(function(c) {
+          state.tokens[c] = derived ? {...derived[c]} : {...DEFAULT_POSITIONS[c]};
+        });
+        saveState();
+      }
+
+      renderTokens();
+      renderSidebar();
+    })
+    .catch(function() {
+      // No layout file – fall back to hard-coded defaults
+      console.log('[Detective] No skeld-layout.json found – using default token positions');
+      if (Object.keys(state.tokens).length === 0) {
+        COLORS.forEach(function(c) {
+          state.tokens[c] = {...DEFAULT_POSITIONS[c]};
+        });
+      }
+      renderTokens();
+      renderSidebar();
+    });
+}
+
+window.addEventListener('resize', centerMap);
+init();
+</script>
+</body>
+</html>
